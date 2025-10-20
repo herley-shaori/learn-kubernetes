@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: block-pv
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Delete
+  storageClassName: block-storage
+  volumeMode: Block
+  local:
+    path: /dev/xvdb
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - node01
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: block-pvc
+  namespace: storage-lab
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: block-storage
+  volumeMode: Block
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: block-consumer
+  namespace: storage-lab
+spec:
+  containers:
+    - name: block-app
+      image: busybox
+      command:
+        - sh
+        - -c
+        - 'while true; do dd if=/dev/zero of=/dev/xvda bs=1M count=100; sleep 60; done'
+      volumeDevices:
+        - name: block-vol
+          devicePath: /dev/xvda
+  volumes:
+    - name: block-vol
+      persistentVolumeClaim:
+        claimName: block-pvc

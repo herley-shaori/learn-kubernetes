@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: init-subpath-pod
+  namespace: storage-lab
+  labels:
+    app: init-demo
+spec:
+  initContainers:
+    - name: setup
+      image: busybox
+      command:
+        - sh
+        - -c
+        - 'mkdir -p /work/app /work/logs /work/config && echo "App initialized" > /work/app/status.txt && echo "Log directory ready" > /work/logs/README.txt && chmod -R 755 /work'
+      volumeMounts:
+        - name: workdir
+          mountPath: /work
+  containers:
+    - name: app
+      image: nginx:alpine
+      volumeMounts:
+        - name: workdir
+          mountPath: /usr/share/nginx/html
+          subPath: app
+        - name: workdir
+          mountPath: /var/log/nginx
+          subPath: logs
+  volumes:
+    - name: workdir
+      emptyDir:
+        sizeLimit: 500Mi

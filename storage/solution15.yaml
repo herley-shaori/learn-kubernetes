@@ -1,0 +1,102 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: storage-backup
+  namespace: storage-lab
+spec:
+  schedule: "*/30 * * * *"
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 2
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  jobTemplate:
+    spec:
+      backoffLimit: 3
+      activeDeadlineSeconds: 1200
+      template:
+        metadata:
+          labels:
+            app: backup
+            type: cronjob
+        spec:
+          serviceAccountName: backup-operator
+          restartPolicy: OnFailure
+          securityContext:
+            runAsUser: 1000
+            runAsNonRoot: true
+            fsGroup: 2000
+            seccompProfile:
+              type: RuntimeDefault
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  podAffinityTerm:
+                    labelSelector:
+                      matchExpressions:
+                        - key: app
+                          operator: In
+                          values:
+                            - backup
+                    topologyKey: kubernetes.io/hostname
+          initContainers:
+            - name: check-space
+              image: busybox
+              command:
+                - sh
+                - -c
+                - 'USED=$(df -h /source | tail -1 | awk "{print \$5}" | sed "s/%//"); if [ $USED -gt 80 ]; then echo "WARNING: Disk usage above 80%"; fi; du -sh /source/* > /backup-meta/disk-usage.txt'
+              volumeMounts:
+                - name: source-data
+                  mountPath: /source
+                  readOnly: true
+                - name: metadata-vol
+                  mountPath: /backup-meta
+            - name: pre-backup
+              image: busybox
+              command:
+                - sh
+                - -c
+                - 'date "+%Y-%m-%d %H:%M:%S" > /backup-meta/backup-start.txt && echo $HOSTNAME > /backup-meta/job-id.txt && find /source -type f -newer /backup-meta/last-backup.txt 2>/dev/null | wc -l > /backup-meta/changed-files.txt || echo "0" > /backup-meta/changed-files.txt'
+              volumeMounts:
+                - name: source-data
+                  mountPath: /source
+                  readOnly: true
+                - name: metadata-vol
+                  mountPath: /backup-meta
+                - name: backup-pvc
+                  mountPath: /backup-state
+          containers:
+            - name: backup
+              image: busybox
+              command:
+                - sh
+                - -c
+                - 'TIMESTAMP=$(date +%Y%m%d-%H%M%S); tar -czf /backup-state/backup-$TIMESTAMP.tar.gz -C /source . && echo $TIMESTAMP > /backup-meta/last-backup.txt && cp /backup-meta/last-backup.txt /backup-state/last-backup.txt && find /backup-state -name "backup-*.tar.gz" -mtime +3 -delete && ls -lh /backup-state/*.tar.gz > /backup-meta/backup-list.txt; date "+%Y-%m-%d %H:%M:%S" > /backup-meta/backup-end.txt'
+              volumeMounts:
+                - name: source-data
+                  mountPath: /source
+                  readOnly: true
+                - name: backup-pvc
+                  mountPath: /backup-state
+                - name: metadata-vol
+                  mountPath: /backup-meta
+              resources:
+                requests:
+                  memory: 256Mi
+                  cpu: 200m
+                limits:
+                  memory: 512Mi
+                  cpu: 500m
+          volumes:
+            - name: source-data
+              persistentVolumeClaim:
+                claimName: shared-pvc
+                readOnly: true
+            - name: backup-pvc
+              persistentVolumeClaim:
+                claimName: backup-storage-pvc
+            - name: metadata-vol
+              emptyDir:
+                medium: Memory
+                sizeLimit: 50Mi

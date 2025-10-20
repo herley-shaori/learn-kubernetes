@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: log-collector
+  namespace: storage-lab
+spec:
+  selector:
+    matchLabels:
+      app: log-collector
+  template:
+    metadata:
+      labels:
+        app: log-collector
+    spec:
+      serviceAccountName: log-collector-sa
+      nodeSelector:
+        kubernetes.io/os: linux
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: collector
+          image: busybox
+          command:
+            - sh
+            - -c
+            - 'while true; do find /host-logs -name "*.log" -type f -exec tail -n 10 {} \; > /collected/summary.txt; sleep 60; done'
+          volumeMounts:
+            - name: host-logs-vol
+              mountPath: /host-logs
+              readOnly: true
+            - name: collected-vol
+              mountPath: /collected
+          securityContext:
+            privileged: false
+            runAsUser: 0
+            capabilities:
+              add:
+                - DAC_READ_SEARCH
+          resources:
+            requests:
+              memory: 64Mi
+              cpu: 50m
+            limits:
+              memory: 128Mi
+              cpu: 100m
+      volumes:
+        - name: host-logs-vol
+          hostPath:
+            path: /var/log
+            type: Directory
+        - name: collected-vol
+          emptyDir:
+            sizeLimit: 200Mi
