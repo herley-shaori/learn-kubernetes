@@ -11,8 +11,8 @@ Create a PersistentVolume with the following specifications: Name: retain-pv. Ca
  Question 4: PersistentVolumeClaim with Label Selector
 Create a PersistentVolumeClaim with the following specifications: Name: retain-pvc. Namespace: storage-lab. StorageClassName: manual. AccessModes: ReadWriteOnce. Resources requests: 1Gi. Selector: matchLabels with label type=local (to bind to the PV from Question 3).
 
- Question 5: Multi-Container Pod with Shared EmptyDir Volume
-Create a Pod with the following specifications: Name: shared-volume-pod. Namespace: storage-lab. Label: app=sidecar. Container 1: Name: writer, Image: busybox, Command: sh -c 'while true; do date >> /data/log.txt; sleep 5; done', Mount emptyDir volume to /data. Container 2: Name: reader, Image: busybox, Command: sh -c 'tail -f /data/log.txt', Mount the same emptyDir volume to /data. Volume: Name: shared-logs, Type: emptyDir.
+ Question 5:
+ Create a Pod named shared-volume-pod in namespace storage-lab with label app=sidecar containing two containers: a writer container using busybox image that runs sh -c 'while true; do date >> /data/log.txt; sleep 5; done', and a reader container using busybox image that runs sh -c 'tail -f /data/log.txt'. Both containers must mount the existing PersistentVolumeClaim retain-pvc (from Question 4) at /data path, ensuring logs persist after Pod restart.
 
  Question 6: Pod with ConfigMap and Secret as Volumes
 Create a Pod with the following specifications: Name: config-secret-pod. Namespace: storage-lab. Label: app=config-demo. Container: Name: app, Image: nginx:alpine. Volume mounts: Mount ConfigMap (name: app-config) to /etc/config as readOnly, Mount Secret (name: app-secret) to /etc/secret as readOnly with defaultMode: 0400. Volumes: Name: config-volume (configMap with name: app-config), Name: secret-volume (secret with secretName: app-secret, defaultMode: 0400).
